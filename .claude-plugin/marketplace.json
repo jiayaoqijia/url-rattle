@@ -1,0 +1,15 @@
+{
+  "name": "url-rattle",
+  "owner": {
+    "name": "jiayaoqijia",
+    "url": "https://github.com/jiayaoqijia"
+  },
+  "description": "Parse a subset of absolute HTTP and HTTPS URLs in Rattle with a checked round-trip contract.",
+  "plugins": [
+    {
+      "name": "url-rattle",
+      "source": "./",
+      "description": "Parse a subset of absolute HTTP and HTTPS URLs in Rattle with a checked round-trip contract."
+    }
+  ]
+}

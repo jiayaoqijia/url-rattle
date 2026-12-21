@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 144 144" role="img" aria-labelledby="title">
+  <title id="title">A colon, two slashes and a returning arrow</title>
+  <rect width="144" height="144" rx="32" fill="#122945"/>
+  <g fill="#ffd593"><circle cx="31" cy="43" r="7"/><circle cx="31" cy="75" r="7"/></g>
+  <g fill="none" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M75 29 51 89M111 29 87 89" stroke="#f5fbff" stroke-width="12"/>
+    <path d="M120 75v14q0 21-21 21H42m13-12-14 12 14 12" stroke="#69e7c1" stroke-width="7"/>
+  </g>
+</svg>
