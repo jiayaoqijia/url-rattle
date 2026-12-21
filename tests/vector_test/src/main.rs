@@ -4,6 +4,10 @@
 use url::Url;
 
 fn main() {
+    assert!(Url::parse("http://a/...%2e").unwrap().path() == "/...%2e");
+    assert!(Url::parse("http://a/..%2e").is_err());
+    assert!(Url::parse("http://a/.%").is_err());
+    assert!(Url::parse("http://a/a%").unwrap().path() == "/a%");
     for bad in [
         "", "http", "http:/", "http://", "http:///a", "a/b", "//a", "htp://a", "ftp://a",
         "https://.a", "http://a.", "http://a..b", "http://a-", "http://-a", "http://a--b",

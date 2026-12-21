@@ -75,7 +75,8 @@ abbrev pub common : ℕ → Bool
 common b = leb 33 b && leb b 126 && not (eqb b 34 || eqb b 60 || eqb b 62)
 
 -- States 14, 15, 16 and 17 mean empty, one dot, two dots and ordinary segment.
--- A percent sign is allowed only after a non-dot path byte, ruling out encoded dot segments.
+-- A percent sign needs an ordinary segment (state 17). One non-dot byte
+-- or three leading dots suffice. This rules out encoded dot segments.
 abbrev pub tail_step : ℕ → ℕ → ℕ
 tail_step s b =
     cond (eqb s 20 || not (common b)) 20
