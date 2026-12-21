@@ -33,6 +33,18 @@ assert!(u.query() == Some("kit=A"));
 The [example](example/src/main.rt) proves the caller can reparse any successful result.
 The [formal model](url/specs/Lib.antt) covers a restricted ASCII grammar.
 
+| Evidence | Scope |
+|:--|:--|
+| Proved | Exact parsing and rejection for the model, stable serialization and component splits |
+| Tested | Agreement with the Rust parser on generated inputs in this subset |
+| No claim | Universal Rust equivalence, full WHATWG coverage or safety of a network destination |
+
+## Features
+
+- Normalize the host and scheme while preserving the spelling of the path, query and fragment.
+- Parse a non-default decimal port and reject values above 65535.
+- Borrow the five components directly from the stored string.
+
 ## Quickstart
 
 Use x86-64 Linux with Git, Cargo, rustup, Python 3 and Bazel 9.3.1. See the
@@ -69,9 +81,20 @@ Check for a zero build exit, `https://example.net/?kit=A#B` and `vector_test: 14
 Use visible ASCII without spaces, double quotes or angle brackets throughout. Escapes are preserved verbatim.
 The parser does not require each percent sign to start a well-formed escape.
 
+A path segment starting with `...` has already passed both dot-segment checks. For example, `/...%2e`
+is accepted and `/..%2e` is outside this subset. Rust accepts some spellings that this grammar excludes.
+
+## What is missing
+
 Relative resolution, file URLs, credentials, IP literals, IDNA, percent encoding, path shortening, setters
 and recovery from malformed input are outside this port. Some valid URLs are deliberately rejected.
-There is no claim of full WHATWG conformance.
+The Rust implementation uses 32-bit offsets for some components and can return `ParseError::Overflow`.
+The model has no equivalent size check. This difference comes from source review. We did not allocate
+multi-gigabyte inputs to test it.
+
+For a separate RFC 3986 implementation see
+[rattle-seeds/url](https://github.com/apenugon/rattle-seeds/tree/93962b78623c50eece71e7803cc2682968bd0d36/url).
+This port uses a subset of the WHATWG algorithm.
 
 ## Formal verification
 
@@ -97,8 +120,15 @@ flowchart LR
 - The five component accessors obey their first-delimiter contracts.
 - The library is checked for totality with no precondition on the input.
 
+### What the proofs rest on
+
 The mapping from the [URL Standard](https://url.spec.whatwg.org/) to this restricted grammar was reviewed
 by hand. Agreement with Rust is tested. See [SOUNDNESS.md](SOUNDNESS.md) for assumptions and limits.
+
+### What it took
+
+The library has 167 lines of implementation, 32 of contracts, 91 of model definitions and 37 of proofs.
+Counts omit blank lines, comments, drivers and tests. The proof count includes the replay and stability lemmas.
 
 ## Design
 
@@ -133,6 +163,16 @@ Use `url::Url::parse(&str)` to get `Result<Url, ParseError>`.
 | `host_str()` | Host without the port, as an option |
 | `path()` | Path including its initial slash |
 | `query()`, `fragment()` | Optional strings without their delimiter. `Some("")` and `None` are distinct. |
+
+## Layout
+
+| Directory | Purpose |
+|:--|:--|
+| [url/src](url/src) | Parser and component accessors with contracts |
+| [url/specs](url/specs) | State machine and normalization laws |
+| [url/proofs](url/proofs) | Invariants and proof rules |
+| [example](example) | Caller that reparses a successful result |
+| [tests](tests) and [bench](bench) | Reference generator, comparisons and timing drivers |
 
 ## Tests
 
@@ -169,13 +209,36 @@ of 20,000 calls. These are sample times from a shared x86-64 VM.
 | 1,554 | 13,906 | 9,693 |
 
 The Rust parser supports a much wider grammar. Timings vary with workload and host load.
+The Rattle parser took less time on the two short inputs and more time on the long path.
+
+In a second run with Rust 1.97.1 and link-time optimization, the relative ordering stayed the same.
+Set `CARGO_PROFILE_RELEASE_LTO=true` when running Cargo. For the last column also set
+`RUSTFLAGS="-C target-feature=+avx2"`.
+
+| Input bytes | Rattle ns/parse | Rust LTO ns/parse | Rust LTO with AVX2 ns/parse |
+|--:|--:|--:|--:|
+| 18 | 166 | 652 | 548 |
+| 64 | 550 | 839 | 780 |
+| 1,554 | 13,897 | 9,577 | 9,964 |
 
 ## AI skill
 
 Use [SKILL.md](skills/url-rattle/SKILL.md) or the [local plugin](.claude-plugin/plugin.json)
 for client code, proof changes and test instructions.
 
+## FAQ
+
+**Why reject an explicit default port?** The serializer accepts ports already in canonical spelling.
+Removing a default port would require another normalization rule and a proof that replay preserves it.
+
+**Does a successful parse mean that all escapes are valid?** No. Percent escapes are opaque here.
+The parser can preserve a stray percent sign, for example in `/a%`.
+
 ## Security
+
+[RUSTSEC-2026-0592](https://rustsec.org/advisories/RUSTSEC-2026-0592.html) concerns recursive origin
+calculation on nested `blob:` URLs. The test reference is the patched version 2.5.9. This library has
+neither that scheme nor an origin API. The proof makes no claim about stack limits.
 
 Read the [security policy](SECURITY.md) before reporting a concern. Successful parsing cannot establish
 that a destination is safe. Apply independent resource limits.

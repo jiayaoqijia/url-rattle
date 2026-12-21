@@ -24,5 +24,7 @@ pub fn again(input: &str) -> Result<Url, ParseError>
 fn main() {
     let u = again("HTTPS://ExAmple.NET?kit=A#B").unwrap();
     assert!(u.as_str() == "https://example.net/?kit=A#B");
+    assert!(u.path() == "/");
+    assert!(u.query() == Some("kit=A"));
     println!("{}", u.as_str());
 }

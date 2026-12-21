@@ -41,6 +41,11 @@ theorem. The tests sample correspondence. The model allows some inputs with vali
 a stray percent sign after an ordinary path byte. No percent decoding, DNS validity, resolution, equivalence
 of origins or safety of following a link follows from successful parsing.
 
+The Rust parser stores certain component offsets as `u32` and checks their conversion in
+[parser.rs](https://docs.rs/crate/url/2.5.9/source/src/parser.rs). The Rattle model uses natural numbers.
+For example, the query offset after an unusually long path may exceed the Rust limit. The model covers
+that spelling under the usual resource assumptions. The comparisons use much smaller strings.
+
 ## Trusted boundary
 
 Only a successful normal `bazel build //...` on the pinned x86-64 Linux toolchain counts. The result depends
