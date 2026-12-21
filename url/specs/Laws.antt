@@ -1,0 +1,24 @@
+-- Copyright 2026 The url-rattle Authors
+-- SPDX-License-Identifier: GPL-3.0-only
+
+from Prim.Native.Nat use suc, zero
+from RattleGenerated.Prelude use
+    Bool, List, None, Option, Some, [], cond, drop, eqb, false, leb, length, ltb, refl, take,
+    true, ℕ, ◌&&◌, ◌++◌, ◌+◌, ◌-◌, ◌∷◌, ◌≡◌, ◌≤◌, ◌||◌
+from Rattle.url.specs use Bytes, serialize, output, next, missing, lower, clean, parse, valid
+from std.Path use ap, ◌∙◌
+
+-- A byte can produce two output bytes at an empty path. Replaying those
+-- bytes leads to exactly the same state, including after the inserted slash.
+pub replay : (left b : ℕ) (rest : Bytes) →
+    serialize left (output left b ++ rest) ≡ output left b ++ serialize (next left b) rest
+replay left b rest = grind
+
+pub stable : (left : ℕ) (xs : Bytes) → serialize left (serialize left xs) ≡ serialize left xs
+stable left [] = grind
+stable left (b ∷ bs) =
+    replay left b (serialize (next left b) bs)
+    ∙ ap (λ tail. output left b ++ tail) (stable (next left b) bs)
+
+pub roundtrip : (xs y : Bytes) → parse xs ≡ Some y → parse y ≡ Some y
+roundtrip xs y ok = grind (stable 3 xs, ok)

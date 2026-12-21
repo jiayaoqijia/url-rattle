@@ -1,0 +1,11 @@
+-- Copyright 2026 The url-rattle Authors
+-- SPDX-License-Identifier: GPL-3.0-only
+
+from RattleGenerated.Prelude use ThisTarget
+mod proofs ⦃this_target : ThisTarget⦄ where
+from Rattle.core.specs.Lemmas.Auto use auto
+from Rattle.core.specs.Lemmas.Text.Utf8 use encode_ascii
+from std.List use append_assoc, append-nil
+from native.List use get_elem?-eq-get_or
+from Rattle.url.specs.Laws use stable, roundtrip
+pub ruleset default_tactic = (auto, stable, roundtrip, get_elem?-eq-get_or, append_assoc, append-nil, encode_ascii)

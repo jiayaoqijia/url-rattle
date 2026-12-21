@@ -1,0 +1,222 @@
+// Copyright 2026 The url-rattle Authors
+// SPDX-License-Identifier: GPL-3.0-only
+
+//! Absolute HTTP and HTTPS URLs on a restricted ASCII domain.
+#![targets("x86_64-linux")]
+#![total]
+
+fn emit(text: &mut String, left: u8, b: u8) -> u8
+    ensures state { result ≡ specs.next left b }
+    ensures bytes { text.new ≡ text.old ++ specs.output left b }
+{
+    if left == 1 && (b == b'?' || b == b'#') {
+        text.push('/');
+        text.push(b as char);
+        return 0;
+    }
+    let c = if b >= 128 { 0 } else if left != 0 && b >= b'A' && b <= b'Z' { b + 32 } else { b };
+    text.push(c as char);
+    if b == b'/' && left > 0 { left - 1 } else { left }
+}
+
+fn serialize(input: &[u8]) -> String
+    ensures { result ≡ specs.serialize 3 input.now }
+{
+    let mut left = 3;
+    let mut text = String::new();
+    for &b in input {
+        left = emit(&mut text, left, b);
+    }
+    if left == 1 {
+        text.push('/');
+    }
+    text
+}
+
+fn scheme(s: u8, b: u8) -> u8
+    ensures { result ≡ specs.scheme_step s b }
+{
+    if s == 0 && b == b'h' { return 1; }
+    if (s == 1 || s == 2) && b == b't' { return s + 1; }
+    if s == 3 && b == b'p' { return 4; }
+    if s == 4 && b == b's' { return 5; }
+    if (s == 4 || s == 5) && b == b':' { return 6; }
+    if (s == 6 || s == 7) && b == b'/' { return s + 1; }
+    20
+}
+
+fn host(s: u8, b: u8) -> u8
+    ensures { result ≡ specs.host_step s b }
+{
+    if b >= b'a' && b <= b'z' { return 9; }
+    if s > 8 && b >= b'0' && b <= b'9' { return 9; }
+    if s == 9 {
+        if b == b'-' { return 10; }
+        if b == b'.' { return 8; }
+        if b == b':' { return 11; }
+        if b == b'/' { return 14; }
+    }
+    20
+}
+
+fn port(standard: u32, s: u8, n: u32, b: u8) -> (u8, u32)
+    requires { n ≤ 65535 }
+    ensures { result ≡ specs.port_step standard s n b }
+    ensures bound { result.1 ≤ 65535 }
+{
+    if b == b'/' && s > 11 && n != standard { return (14, 0); }
+    if b >= b'0' && b <= b'9' && (s == 11 || s == 13) {
+        let value = n * 10 + b as u32 - 48;
+        if value <= 65535 {
+            return (if s == 11 && b == b'0' { 12 } else { 13 }, value);
+        }
+    }
+    (20, 0)
+}
+
+fn tail(s: u8, b: u8) -> u8
+    ensures { result ≡ specs.tail_step s b }
+{
+    if s == 20 || b < 33 || b > 126 || b == 34 || b == 60 || b == 62 { return 20; }
+    if s == 19 { return if b == 96 { 20 } else { 19 }; }
+    if s == 18 {
+        if b == 35 { return 19; }
+        return if b == 39 { 20 } else { 18 };
+    }
+    if b == b'/' || b == b'?' || b == b'#' {
+        if s == 15 || s == 16 { return 20; }
+        if b == b'/' { return 14; }
+        return if b == b'?' { 18 } else { 19 };
+    }
+    if b == b'.' && s < 16 { return s + 1; }
+    if b == 92 || b == 94 || b == 96 || b == 123 || b == 125 || (b == 37 && s < 17) {
+        return 20;
+    }
+    17
+}
+
+fn valid(bytes: &[u8]) -> bool
+    ensures { result ≡ specs.valid bytes.now }
+{
+    if bytes.len() < 5 { return false; }
+    let standard = if bytes[4] == b's' { 443 } else { 80 };
+    let mut s = 0u8;
+    let mut n = 0u32;
+    for &b in bytes {
+        let step = if s < 8 { (scheme(s, b), 0) }
+            else if s < 11 { (host(s, b), 0) }
+            else if s < 14 { port(standard, s, n, b) }
+            else { (tail(s, b), 0) };
+        s = step.0;
+        n = step.1;
+    }
+    s == 14 || s == 17 || s == 18 || s == 19
+}
+
+#[derive(Clone, Debug, Drop, PartialEq)]
+pub enum ParseError {
+    UnsupportedOrInvalid,
+}
+
+#[derive(Clone, Debug, Drop, PartialEq)]
+pub struct Url {
+    text: String,
+}
+
+impl Url {
+    pub fn parse(input: &str) -> Result<Url, ParseError>
+        ensures parsed { (u : types.Url) → result ≡ Ok u → specs.parse input.now ≡ Some u.text }
+        ensures failed { (e : types.ParseError) → result ≡ Err e → specs.parse input.now ≡ None }
+        ensures stable { (u : types.Url) → result ≡ Ok u → specs.parse u.text ≡ Some u.text }
+    {
+        let text = serialize(input.as_bytes());
+        if valid(text.as_bytes()) {
+            Ok(Url { text })
+        } else {
+            Err(ParseError::UnsupportedOrInvalid)
+        }
+    }
+
+    pub fn as_str(&self) -> &str
+        ensures { result.now ≡ self.now.text }
+    {
+        self.text.as_str()
+    }
+}
+
+fn before<'a>(xs: &'a str, key: &str) -> &'a str
+    ensures { specs.before xs.now key.now result.now }
+{
+    match xs.split_once(key) {
+        Some(pair) => pair.0,
+        None => xs,
+    }
+}
+
+fn after<'a>(xs: &'a str, key: &str) -> Option<&'a str>
+    ensures { elim result [ Some b ↦ specs.after xs.now key.now b.now | None ↦ specs.absent xs.now key.now ] }
+{
+    match xs.split_once(key) {
+        Some(pair) => Some(pair.1),
+        None => None,
+    }
+}
+
+impl Url {
+    pub fn scheme(&self) -> &str
+        ensures { specs.before self.now.text [ 58 ] result.now }
+    {
+        before(self.as_str(), ":")
+    }
+
+    pub fn fragment(&self) -> Option<&str>
+        ensures { elim result [ Some b ↦ specs.after self.now.text [ 35 ] b.now | None ↦ specs.absent self.now.text [ 35 ] ] }
+    {
+        after(self.as_str(), "#")
+    }
+
+    pub fn query(&self) -> Option<&str>
+        ensures {
+            (base : List ℕ) × specs.before self.now.text [ 35 ] base ×
+            elim result [ Some b ↦ specs.after base [ 63 ] b.now | None ↦ specs.absent base [ 63 ] ]
+        }
+    {
+        after(before(self.as_str(), "#"), "?")
+    }
+}
+
+fn from_slash(xs: &str) -> &str
+    ensures { specs.from_slash xs.now result.now }
+{
+    match xs.find("/") {
+        Some(pos) => xs.split_at(pos).1,
+        None => "",
+    }
+}
+
+impl Url {
+    pub fn host_str(&self) -> Option<&str>
+        ensures {
+            elim result [
+              Some b ↦ (suffix : List ℕ) × specs.after self.now.text [ 58, 47, 47 ] suffix ×
+                (authority : List ℕ) × specs.before suffix [ 47 ] authority ×
+                specs.before authority [ 58 ] b.now
+              | None ↦ specs.absent self.now.text [ 58, 47, 47 ]
+            ]
+        }
+    {
+        match after(self.as_str(), "://") {
+            Some(s) => Some(before(before(s, "/"), ":")),
+            None => None,
+        }
+    }
+
+    pub fn path(&self) -> &str
+        ensures { specs.path self.now.text result.now }
+    {
+        match after(self.as_str(), "://") {
+            Some(s) => before(before(from_slash(s), "#"), "?"),
+            None => "",
+        }
+    }
+}

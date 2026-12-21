@@ -1,0 +1,28 @@
+// Copyright 2026 The url-rattle Authors
+// SPDX-License-Identifier: GPL-3.0-only
+
+#![targets("x86_64-linux")]
+
+use url::{Url, ParseError};
+
+ghost { from Rattle.url.types use Url as U, ParseError as E };
+ghost { from Rattle.url.specs use parse };
+
+/// Every successful parse has a serialization that parses to the same URL.
+#[total]
+pub fn again(input: &str) -> Result<Url, ParseError>
+    ensures { (u : U) → result ≡ Ok u → parse input.now ≡ Some u.text }
+    ensures failed { (e : E) → result ≡ Err e → parse input.now ≡ None }
+{
+    match Url::parse(input) {
+        Ok(u) => Url::parse(u.as_str()),
+        Err(e) => Err(e),
+    }
+}
+
+#[unconfined]
+fn main() {
+    let u = again("HTTPS://ExAmple.NET?kit=A#B").unwrap();
+    assert!(u.as_str() == "https://example.net/?kit=A#B");
+    println!("{}", u.as_str());
+}
